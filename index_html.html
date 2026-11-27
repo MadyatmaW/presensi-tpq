@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Presensi & Mukafaah — TPQ Masjid Ad-Du'a</title>
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Supabase JS Client v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- jsPDF & AutoTable untuk Generate Invoice & Rekap PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        :root {
+            --navy-primary: #0F172A;
+            --indigo-deep: #1E1B4B;
+            --crimson-accent: #E11D48;
+            --crimson-hover: #BE123C;
+            --bg-surface: #F4F6FA;
+        }
+        * {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background-color: var(--bg-surface);
+            color: #0F172A;
+            overflow-x: hidden;
+        }
+        /* Curved Header sesuai referensi AbsenEase & Siransinja */
+        .curved-header {
+            background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 100%);
+            border-bottom-left-radius: 32px;
+            border-bottom-right-radius: 32px;
+            box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.35);
+        }
+        .card-soft {
+            background: #FFFFFF;
+            border-radius: 20px;
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .btn-pill-crimson {
+            background: linear-gradient(135deg, #E11D48 0%, #F43F5E 100%);
+            border-radius: 9999px;
+            box-shadow: 0 8px 20px -4px rgba(225, 29, 72, 0.45);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn-pill-crimson:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 12px 24px -4px rgba(225, 29, 72, 0.55);
+        }
+        .btn-pill-crimson:active:not(:disabled) {
+            transform: scale(0.97);
+        }
+        .btn-pill-crimson:disabled {
+            background: #CBD5E1;
+            box-shadow: none;
+            cursor: not-allowed;
+        }
+        .quick-icon-box {
+            transition: all 0.2s ease;
+        }
+        .quick-icon-box:active {
+            transform: scale(0.92);
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 9999px;
+        }
+        /* Animasi Toast */
+        @keyframes slideDown {
+            from { opacity: 0; transform: translate(-50%, -20px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+        .toast-enter {
+            animation: slideDown 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-24">
+
+    <!-- CUSTOM TOAST NOTIFICATION (Pengganti alert()) -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[92%] max-w-md pointer-events-none"></div>
+
+    <!-- BANNER MODE DEMO (Muncul otomatis jika URL & Anon Key Supabase belum diisi) -->
+    <div id="demo-mode-banner" class="hidden bg-amber-500 text-slate-950 text-xs font-semibold px-4 py-2 text-center sticky top-0 z-50 shadow-sm">
+        Mode Pratinjau Simulasi Aktif — Isi <code>SUPABASE_URL</code> & <code>SUPABASE_ANON_KEY</code> di konfigurasi untuk koneksi database langsung.
+    </div>
+
+    <!-- ======================================================================
+         VIEW 1: HALAMAN LOGIN SEKALI UNTUK SETERUSNYA (PERSISTENT SESSION)
+    ======================================================================= -->
+    <section id="view-login" class="min-h-screen flex flex-col justify-center items-center px-5 py-8 bg-slate-50">
+        <div class="w-full max-w-md card-soft p-7 sm:p-8">
+            <div class="flex flex-col items-center text-center mb-7">
+                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950 flex items-center justify-center text-white shadow-lg mb-4">
+                    <i data-lucide="book-open-check" class="w-8 h-8 text-rose-500"></i>
+                </div>
+                <span class="text-xs font-bold tracking-wider uppercase text-rose-600 bg-rose-50 px-3 py-1 rounded-full mb-2">
+                    TPQ Masjid Ad-Du'a
+                </span>
+                <h1 class="text-2xl font-extrabold text-slate-900">Presensi & Mukafaah</h1>
+                <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                    Cukup <b>1x Login</b> di perangkat Anda. Sesi tersimpan permanen sehingga berikutnya tinggal klik absen.
+                </p>
+            </div>
+
+            <form id="form-login" onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">ID Guru / Email Internal</label>
+                    <div class="relative">
+                        <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="login-identity" required placeholder="Contoh: GURU01 atau fikri@tpqaddua.id"
+                            class="w-full pl-10 pr-4 py-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white transition">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">PIN / Kata Sandi</label>
+                    <div class="relative">
+                        <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input type="password" id="login-password" required placeholder="Masukkan PIN akses Anda"
+                            class="w-full pl-10 pr-4 py-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white transition">
+                    </div>
+                </div>
+
+                <button type="submit" id="btn-login-submit" class="w-full btn-pill-crimson text-white font-bold py-3.5 text-sm mt-2 flex items-center justify-center gap-2">
+                    <span>Masuk & Simpan Sesi</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </button>
+            </form>
+
+            <!-- Akses Cepat Simulasi Role (Hanya aktif saat mode pratinjau tanpa kredensial Supabase) -->
+            <div id="demo-quick-login" class="hidden mt-6 pt-5 border-t border-slate-100">
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider text-center mb-3">
+                    Simulasi Cepat Akun (Mode Pratinjau)
+                </p>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="loginDemoRole('pj_admin')" class="text-xs font-semibold bg-slate-900 text-white py-2.5 px-3 rounded-xl hover:bg-slate-800 transition">
+                        PJ Admin (Ikhwan)
+                    </button>
+                    <button type="button" onclick="loginDemoRole('guru_ikhwan')" class="text-xs font-semibold bg-indigo-50 text-indigo-900 py-2.5 px-3 rounded-xl hover:bg-indigo-100 transition">
+                        Guru Halaqoh (Sore)
+                    </button>
+                    <button type="button" onclick="loginDemoRole('admin_keuangan')" class="text-xs font-semibold bg-emerald-50 text-emerald-900 py-2.5 px-3 rounded-xl hover:bg-emerald-100 transition">
+                        Admin & Keuangan
+                    </button>
+                    <button type="button" onclick="loginDemoRole('pengganti')" class="text-xs font-semibold bg-amber-50 text-amber-900 py-2.5 px-3 rounded-xl hover:bg-amber-100 transition">
+                        Guru Pengganti
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ======================================================================
+         VIEW 2: APLIKASI UTAMA (MOBILE-FIRST DASHBOARD & PANEL PJ ADMIN)
+    ======================================================================= -->
+    <main id="view-app" class="hidden max-w-4xl mx-auto">
+
+        <!-- CURVED TOP HEADER (Referensi AbsenEase & Siransinja) -->
+        <header class="curved-header text-white px-5 pt-6 pb-8">
+            <div class="flex items-center justify-between mb-5">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center">
+                        <i data-lucide="moon-star" class="w-5 h-5 text-rose-400"></i>
+                    </div>
+                    <div>
+                        <p class="text-[11px] text-slate-300 font-medium">TPQ Masjid Ad-Du'a</p>
+                        <h2 class="text-sm font-bold tracking-tight">Sistem Presensi Digital</h2>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <!-- Tombol Notifikasi Khusus PJ Admin -->
+                    <button id="btn-admin-notif" onclick="openModal('modal-notif')" class="hidden relative p-2.5 rounded-xl bg-white/10 hover:bg-white/20 transition">
+                        <i data-lucide="bell" class="w-5 h-5 text-white"></i>
+                        <span id="notif-badge" class="hidden absolute -top-1 -right-1 w-5 h-5 rounded-full bg-rose-500 text-[10px] font-extrabold flex items-center justify-center">0</span>
+                    </button>
+                    <!-- Tombol Switch Mode Admin / Guru -->
+                    <button id="btn-toggle-admin-mode" onclick="toggleAdminView()" class="hidden text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white px-3.5 py-2 rounded-xl transition flex items-center gap-1.5">
+                        <i data-lucide="shield-check" class="w-4 h-4"></i>
+                        <span id="label-toggle-admin">Panel PJ Admin</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Profil Ringkas & Jam Real-Time WIB -->
+            <div class="flex items-center justify-between gap-3 bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/10">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div id="user-avatar" class="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500 to-amber-500 flex items-center justify-center text-white font-extrabold text-lg shrink-0 shadow-md">
+                        U
+                    </div>
+                    <div class="min-w-0">
+                        <h3 id="user-name" class="text-base font-bold text-white truncate">Nama Pengajar</h3>
+                        <p id="user-role-badge" class="text-xs text-slate-300 truncate">Jabatan • Halaqoh</p>
+                        <span id="user-session-tag" class="inline-block mt-1 text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded-md">
+                            Sesi Wajib: A (Sore)
+                        </span>
+                    </div>
+                </div>
+                <div class="text-right shrink-0">
+                    <div id="live-clock" class="text-lg sm:text-xl font-extrabold text-white tracking-tight">00:00:00</div>
+                    <div id="live-date" class="text-[11px] text-slate-300 mt-0.5">Memuat tanggal...</div>
+                </div>
+            </div>
+
+            <!-- Tombol Presensi Utama (Pill Button Crimson) -->
+            <div id="teacher-primary-action" class="mt-5">
+                <button id="btn-open-presensi" onclick="preparePresensiModal()" class="w-full btn-pill-crimson text-white font-extrabold py-3.5 px-6 text-sm flex items-center justify-center gap-2.5">
+                    <i data-lucide="fingerprint" class="w-5 h-5"></i>
+                    <span id="btn-presensi-label">Klik Presensi Sekarang</span>
+                </button>
+                <p id="gps-status-hint" class="text-[11px] text-center text-slate-300 mt-2 flex items-center justify-center gap-1">
+                    <i data-lucide="map-pin" class="w-3.5 h-3.5 text-rose-400"></i>
+                    <span>Validasi Radius Maksimal 300 Meter dari TPQ Masjid Ad-Du'a</span>
+                </p>
+            </div>
+        </header>
+
+        <!-- ==================================================================
+             SUB-VIEW A: DASHBOARD GURU / PENGAJAR
+        =================================================================== -->
+        <div id="section-guru" class="px-4 sm:px-5 -mt-4 space-y-5">
+
+            <!-- 4 Quick Action Icons (Referensi AbsenEase) -->
+            <div class="card-soft p-4 grid grid-cols-4 gap-2 text-center">
+                <button onclick="openModal('modal-izin')" class="quick-icon-box flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-slate-50">
+                    <div class="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                        <i data-lucide="file-warning" class="w-5 h-5"></i>
+                    </div>
+                    <span class="text-[11px] font-bold text-slate-700">Form Izin</span>
+                </button>
+
+                <button onclick="switchGuruTab('riwayat')" class="quick-icon-box flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-slate-50">
+                    <div class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <i data-lucide="calendar-days" class="w-5 h-5"></i>
+                    </div>
+                    <span class="text-[11px] font-bold text-slate-700">Riwayat</span>
+                </button>
+
+                <button onclick="switchGuruTab('invoice')" class="quick-icon-box flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-slate-50">
+                    <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <i data-lucide="receipt" class="w-5 h-5"></i>
+                    </div>
+                    <span class="text-[11px] font-bold text-slate-700">Invoice</span>
+                </button>
+
+                <button onclick="downloadLaporanBulananGuruPDF()" class="quick-icon-box flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-slate-50">
+                    <div class="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                        <i data-lucide="download" class="w-5 h-5"></i>
+                    </div>
+                    <span class="text-[11px] font-bold text-slate-700">Unduh Rekap</span>
+                </button>
+            </div>
+
+            <!-- KARTU REKAP BULAN INI (Referensi Screenshot Rekap Absensi Pastel Badges) -->
+            <div class="card-soft p-5">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h4 class="text-sm font-extrabold text-slate-900">Rekap Presensi Bulan Ini</h4>
+                        <p id="guru-periode-label" class="text-xs text-slate-500">Periode November 2026</p>
+                    </div>
+                    <input type="month" id="guru-filter-bulan" onchange="loadGuruDashboardData()"
+                        class="text-xs font-bold bg-slate-100 text-slate-800 px-3 py-1.5 rounded-xl border border-slate-200 focus:outline-none">
+                </div>
+
+                <!-- 3 Kotak Utama Pastel -->
+                <div class="grid grid-cols-3 gap-2.5 mb-3">
+                    <div class="bg-emerald-50 border border-emerald-100 rounded-2xl p-3 text-center">
+                        <span class="text-[11px] font-bold text-emerald-700 block mb-1">Hadir</span>
+                        <div class="w-10 h-10 mx-auto rounded-xl bg-emerald-500 text-white font-extrabold text-base flex items-center justify-center shadow-sm" id="stat-guru-hadir">0</div>
+                        <span class="text-[10px] font-semibold text-emerald-600 mt-1 block">Hari</span>
+                    </div>
+                    <div class="bg-rose-50 border border-rose-100 rounded-2xl p-3 text-center">
+                        <span class="text-[11px] font-bold text-rose-700 block mb-1">Izin</span>
+                        <div class="w-10 h-10 mx-auto rounded-xl bg-rose-500 text-white font-extrabold text-base flex items-center justify-center shadow-sm" id="stat-guru-izin">0</div>
+                        <span class="text-[10px] font-semibold text-rose-600 mt-1 block">Hari</span>
+                    </div>
+                    <div class="bg-sky-50 border border-sky-100 rounded-2xl p-3 text-center">
+                        <span class="text-[11px] font-bold text-sky-700 block mb-1">Terlambat</span>
+                        <div class="w-10 h-10 mx-auto rounded-xl bg-sky-500 text-white font-extrabold text-base flex items-center justify-center shadow-sm" id="stat-guru-telat">0</div>
+                        <span class="text-[10px] font-semibold text-sky-600 mt-1 block">Kali</span>
+                    </div>
+                </div>
+
+                <!-- 3 Kotak Sekunder (Alpa, Badal, Gabung) -->
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div class="bg-slate-50 border border-slate-200/70 rounded-xl p-2.5 flex items-center gap-2.5">
+                        <div id="stat-guru-alpa" class="w-8 h-8 rounded-lg bg-slate-700 text-white font-bold text-xs flex items-center justify-center shrink-0">0</div>
+                        <div>
+                            <p class="text-xs font-bold text-slate-800 leading-none">Alpa</p>
+                            <span class="text-[10px] text-slate-500">-1x Hadir</span>
+                        </div>
+                    </div>
+                    <div class="bg-amber-50/70 border border-amber-200/70 rounded-xl p-2.5 flex items-center gap-2.5">
+                        <div id="stat-guru-badal" class="w-8 h-8 rounded-lg bg-amber-500 text-white font-bold text-xs flex items-center justify-center shrink-0">0</div>
+                        <div>
+                            <p class="text-xs font-bold text-slate-800 leading-none">Badal</p>
+                            <span class="text-[10px] text-slate-500">+1x Hadir</span>
+                        </div>
+                    </div>
+                    <div class="bg-purple-50/70 border border-purple-200/70 rounded-xl p-2.5 flex items-center gap-2.5">
+                        <div id="stat-guru-gabung" class="w-8 h-8 rounded-lg bg-purple-600 text-white font-bold text-xs flex items-center justify-center shrink-0">0</div>
+                        <div>
+                            <p class="text-xs font-bold text-slate-800 leading-none">Gabung</p>
+                            <span class="text-[10px] text-slate-500">Rp 20rb/x</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB KONTEN GURU: RIWAYAT PRESENSI & IZIN vs INVOICE BULANAN -->
+            <div class="flex gap-2 bg-slate-200/70 p-1 rounded-2xl">
+                <button id="tab-btn-riwayat" onclick="switchGuruTab('riwayat')" class="flex-1 py-2.5 text-xs font-extrabold rounded-xl bg-white text-slate-900 shadow-sm transition">
+                    Riwayat Presensi & Izin
+                </button>
+                <button id="tab-btn-invoice" onclick="switchGuruTab('invoice')" class="flex-1 py-2.5 text-xs font-extrabold rounded-xl text-slate-600 hover:text-slate-900 transition">
+                    Rincian & Invoice Mukafaah
+                </button>
+            </div>
+
+            <!-- KONTEN TAB 1: RIWAYAT PRESENSI & IZIN -->
+            <div id="guru-panel-riwayat" class="space-y-3">
+                <div class="flex items-center justify-between px-1">
+                    <h5 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Log Aktivitas Bulanan</h5>
+                    <button onclick="downloadLaporanBulananGuruPDF()" class="text-xs font-bold text-rose-600 hover:underline flex items-center gap-1">
+                        <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+                        <span>Download Laporan Pengurus (PDF)</span>
+                    </button>
+                </div>
+                <div id="guru-history-list" class="space-y-2.5">
+                    <!-- Diisi secara dinamis dari app.js -->
+                </div>
+            </div>
+
+            <!-- KONTEN TAB 2: INVOICE MUKAFAAH BULANAN -->
+            <div id="guru-panel-invoice" class="hidden">
+                <div class="card-soft p-5 space-y-4">
+                    <div class="flex items-start justify-between border-b border-slate-100 pb-3.5">
+                        <div>
+                            <span class="text-[11px] font-bold text-slate-400 uppercase">Status Approval PJ Admin</span>
+                            <div id="invoice-acc-status" class="mt-1 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800">
+                                <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                                <span>Menunggu ACC PJ Admin</span>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[11px] font-bold text-slate-400 uppercase">Nominal / Hari</span>
+                            <p id="inv-nominal-harian" class="text-sm font-extrabold text-slate-900 mt-0.5">Rp 50.000</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2.5 text-xs">
+                        <div class="flex justify-between text-slate-600">
+                            <span>Jumlah Hadir Bersih (Hadir + Badal - Alpa)</span>
+                            <span id="inv-hadir-bersih" class="font-bold text-slate-900">0 Hari</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span>Jumlah Mukafaah Pokok</span>
+                            <span id="inv-jumlah-mukafaah" class="font-bold text-slate-900">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span>Tambahan Gabung (<span id="inv-jml-gabung">0</span>x × Rp 20.000)</span>
+                            <span id="inv-nominal-gabung" class="font-bold text-emerald-600">+ Rp 0</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span>Tunjangan / Tambahan PJ Admin</span>
+                            <span id="inv-tunjangan" class="font-bold text-emerald-600">+ Rp 0</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span>Potongan / Denda</span>
+                            <span id="inv-potongan" class="font-bold text-rose-600">- Rp 0</span>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                            <span class="text-[11px] font-bold text-slate-500 block mb-0.5">Keterangan Tambahan / Potongan:</span>
+                            <p id="inv-keterangan" class="text-slate-700 font-medium">-</p>
+                        </div>
+                        <div class="flex justify-between items-center pt-3 border-t border-slate-200">
+                            <span class="text-sm font-extrabold text-slate-900">TOTAL MUKAFAAH</span>
+                            <span id="inv-total-akhir" class="text-lg font-extrabold text-rose-600">Rp 0</span>
+                        </div>
+                    </div>
+
+                    <div class="pt-2">
+                        <button id="btn-download-invoice" disabled onclick="downloadInvoicePDF()" class="w-full btn-pill-crimson text-white font-bold py-3.5 text-xs flex items-center justify-center gap-2">
+                            <i data-lucide="file-check-2" class="w-4 h-4"></i>
+                            <span id="btn-download-invoice-text">Download Invoice PDF (Terkunci - Belum ACC)</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================================================================
+             SUB-VIEW B: PANEL SUPER ADMIN KHUSUS PJ ADMIN
+        =================================================================== -->
+        <div id="section-admin" class="hidden px-4 sm:px-5 -mt-4 space-y-5">
+            <!-- Navigasi Tab PJ Admin -->
+            <div class="card-soft p-2 flex gap-1.5 overflow-x-auto">
+                <button onclick="switchAdminTab('harian')" id="adm-tab-harian" class="adm-tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-white">
+                    Pantauan Harian
+                </button>
+                <button onclick="switchAdminTab('rekap')" id="adm-tab-rekap" class="adm-tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold text-slate-600 hover:bg-slate-100">
+                    Rekap Bulanan & ACC Invoice
+                </button>
+                <button onclick="switchAdminTab('semester')" id="adm-tab-semester" class="adm-tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold text-slate-600 hover:bg-slate-100">
+                    Rekap 1 Semester
+                </button>
+                <button onclick="switchAdminTab('guru')" id="adm-tab-guru" class="adm-tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold text-slate-600 hover:bg-slate-100">
+                    Master Guru & Sesi
+                </button>
+                <button onclick="switchAdminTab('aturan')" id="adm-tab-aturan" class="adm-tab-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold text-slate-600 hover:bg-slate-100">
+                    Aturan Jam & Radius
+                </button>
+            </div>
+
+            <!-- TAB ADMIN 1: PANTAUAN HARIAN REAL-TIME -->
+            <div id="admin-panel-harian" class="space-y-4">
+                <div class="card-soft p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h4 class="text-sm font-extrabold text-slate-900">Monitoring Presensi Harian</h4>
+                        <p class="text-xs text-slate-500">Pantauan langsung kehadiran, badal, gabung, izin & alpa</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input type="date" id="adm-filter-tanggal" onchange="loadAdminDailyMonitoring()"
+                            class="text-xs font-bold bg-slate-100 px-3 py-2 rounded-xl border border-slate-200">
+                        <select id="adm-filter-kategori-harian" onchange="loadAdminDailyMonitoring()"
+                            class="text-xs font-bold bg-slate-100 px-3 py-2 rounded-xl border border-slate-200">
+                            <option value="ALL">Semua (Ikhwan & Akhwat)</option>
+                            <option value="Ikhwan">Ikhwan</option>
+                            <option value="Akhwat">Akhwat</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div class="card-soft p-3.5 border-l-4 border-emerald-500">
+                        <span class="text-[11px] font-bold text-slate-400">Hadir / Badal</span>
+                        <p id="adm-stat-hadir" class="text-xl font-extrabold text-slate-900 mt-0.5">0</p>
+                    </div>
+                    <div class="card-soft p-3.5 border-l-4 border-sky-500">
+                        <span class="text-[11px] font-bold text-slate-400">Terlambat</span>
+                        <p id="adm-stat-telat" class="text-xl font-extrabold text-sky-600 mt-0.5">0</p>
+                    </div>
+                    <div class="card-soft p-3.5 border-l-4 border-amber-500">
+                        <span class="text-[11px] font-bold text-slate-400">Izin (Ada Badal)</span>
+                        <p id="adm-stat-izin" class="text-xl font-extrabold text-amber-600 mt-0.5">0</p>
+                    </div>
+                    <div class="card-soft p-3.5 border-l-4 border-rose-500">
+                        <span class="text-[11px] font-bold text-slate-400">Alpa</span>
+                        <p id="adm-stat-alpa" class="text-xl font-extrabold text-rose-600 mt-0.5">0</p>
+                    </div>
+                </div>
+
+                <div id="admin-daily-list" class="space-y-2.5">
+                    <!-- List harian dirender oleh app.js -->
+                </div>
+            </div>
+
+            <!-- TAB ADMIN 2: REKAP MUKAFAAH BULANAN & ACC INVOICE -->
+            <div id="admin-panel-rekap" class="hidden space-y-4">
+                <div class="card-soft p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-sm font-extrabold text-slate-900">Database Rekap & Mukafaah Bulanan</h4>
+                            <p class="text-xs text-slate-500">Kelola tunjangan, potongan, dan ACC download invoice guru</p>
+                        </div>
+                        <button onclick="approveAllInvoicesMonth()" class="text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl transition flex items-center gap-1.5">
+                            <i data-lucide="check-check" class="w-4 h-4"></i>
+                            <span>ACC Semua Bulan Ini</span>
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input type="month" id="adm-rekap-bulan" onchange="loadAdminMonthlyRecaps()"
+                            class="text-xs font-bold bg-slate-100 px-3 py-2.5 rounded-xl border border-slate-200">
+                        <select id="adm-rekap-kategori" onchange="loadAdminMonthlyRecaps()"
+                            class="text-xs font-bold bg-slate-100 px-3 py-2.5 rounded-xl border border-slate-200">
+                            <option value="ALL">Semua Kategori</option>
+                            <option value="Ikhwan">Ikhwan</option>
+                            <option value="Akhwat">Akhwat</option>
+                        </select>
+                        <input type="text" id="adm-rekap-search" onkeyup="loadAdminMonthlyRecaps()" placeholder="Cari nama pengajar..."
+                            class="text-xs font-medium bg-slate-100 px-3 py-2.5 rounded-xl border border-slate-200">
+                    </div>
+                </div>
+
+                <!-- Tabel Responsif Rekap Mukafaah -->
+                <div class="card-soft overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-slate-900 text-white text-[11px] uppercase">
+                                    <th class="p-3">Nama & Halaqoh</th>
+                                    <th class="p-3 text-center">H/B/G</th>
+                                    <th class="p-3 text-center">I/A/T</th>
+                                    <th class="p-3 text-right">Total Hadir</th>
+                                    <th class="p-3 text-right">Total Mukafaah</th>
+                                    <th class="p-3">Rekening</th>
+                                    <th class="p-3 text-center">Status ACC</th>
+                                    <th class="p-3 text-center">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-rekap-tbody" class="divide-y divide-slate-100">
+                                <!-- Diisi secara dinamis dari app.js -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB ADMIN 3: REKAP 1 SEMESTER -->
+            <div id="admin-panel-semester" class="hidden space-y-4">
+                <div class="card-soft p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h4 class="text-sm font-extrabold text-slate-900">Rekapitulasi Akumulasi 1 Semester</h4>
+                        <p class="text-xs text-slate-500">Laporan 6 bulan (Ganjil: Jul–Des | Genap: Jan–Jun)</p>
+                    </div>
+                    <select id="adm-filter-semester" onchange="loadAdminSemesterRecap()"
+                        class="text-xs font-bold bg-slate-100 px-3.5 py-2 rounded-xl border border-slate-200">
+                        <option value="2026-Ganjil">Semester 2026-Ganjil (Jul - Des 2026)</option>
+                        <option value="2026-Genap">Semester 2026-Genap (Jan - Jun 2026)</option>
+                    </select>
+                </div>
+
+                <div class="card-soft overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-indigo-950 text-white text-[11px] uppercase">
+                                    <th class="p-3">Nama Pengajar</th>
+                                    <th class="p-3">Kategori</th>
+                                    <th class="p-3 text-center">Total Hadir</th>
+                                    <th class="p-3 text-center">Total Badal</th>
+                                    <th class="p-3 text-center">Total Izin</th>
+                                    <th class="p-3 text-center">Total Alpa</th>
+                                    <th class="p-3 text-right">Akumulasi Mukafaah</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-semester-tbody" class="divide-y divide-slate-100">
+                                <!-- Diisi dinamis -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB ADMIN 4: KELOLA MASTER GURU, HALAQOH & SESI -->
+            <div id="admin-panel-guru" class="hidden space-y-4">
+                <div class="card-soft p-4 flex items-center justify-between">
+                    <div>
+                        <h4 class="text-sm font-extrabold text-slate-900">Manajemen Guru, Halaqoh & Sesi</h4>
+                        <p class="text-xs text-slate-500">Tambah, edit sesi/halaqoh, atau nonaktifkan pengajar</p>
+                    </div>
+                    <button onclick="openEditGuruModal(null)" class="text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 rounded-xl transition flex items-center gap-1.5">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i>
+                        <span>Tambah Guru</span>
+                    </button>
+                </div>
+
+                <div id="admin-guru-list" class="space-y-2.5">
+                    <!-- List master guru -->
+                </div>
+            </div>
+
+            <!-- TAB ADMIN 5: KONFIGURASI DINAMIS (JAM SESI, RADIUS 300M, TARIF) -->
+            <div id="admin-panel-aturan" class="hidden">
+                <div class="card-soft p-5 space-y-4">
+                    <div>
+                        <h4 class="text-sm font-extrabold text-slate-900">Pengaturan Ketentuan Sistem</h4>
+                        <p class="text-xs text-slate-500">Ubah parameter kapan saja tanpa perlu mengedit kode program</p>
+                    </div>
+                    <form id="form-settings" onsubmit="saveAppSettings(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                        <div>
+                            <label class="font-bold text-slate-700 block mb-1">Latitude TPQ Masjid Ad-Du'a</label>
+                            <input type="text" id="set-tpq_lat" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-700 block mb-1">Longitude TPQ Masjid Ad-Du'a</label>
+                            <input type="text" id="set-tpq_lng" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-700 block mb-1">Radius Maksimal GPS (Meter)</label>
+                            <input type="number" id="set-max_radius_meter" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-700 block mb-1">Tarif 1x Gabung Halaqoh (Rp)</label>
+                            <input type="number" id="set-tarif_gabung" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-700 block mb-1">Sesi Pagi (Buka / Telat / Tutup)</label>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <input type="time" id="set-jam_pagi_buka" class="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                                <input type="time" id="set-jam_pagi_telat" class="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                                <input type="time" id="set-jam_pagi_tutup" class="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-700 block mb-1">Sesi Sore Guru (Buka / Telat / Tutup)</label>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <input type="time" id="set-jam_sore_buka" class="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                                <input type="time" id="set-jam_sore_telat_guru" class="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                                <input type="time" id="set-jam_sore_tutup" class="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-700 block mb-1">Batas Telat Sore Admin & Keuangan</label>
+                            <input type="time" id="set-jam_sore_telat_admin" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-700 block mb-1">Sesi Malam (Buka / Telat / Tutup)</label>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <input type="time" id="set-jam_malam_buka" class="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                                <input type="time" id="set-jam_malam_telat" class="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                                <input type="time" id="set-jam_malam_tutup" class="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                            </div>
+                        </div>
+                        <div class="sm:col-span-2 pt-2">
+                            <button type="submit" class="w-full btn-pill-crimson text-white font-bold py-3 text-xs">
+                                Simpan Perubahan Pengaturan
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ======================================================================
+         MODAL 1: KONFIRMASI PRESENSI & CEK GPS 300M
+    ======================================================================= -->
+    <div id="modal-presensi" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">Konfirmasi Presensi</h3>
+                <button onclick="closeModal('modal-presensi')" class="p-1.5 rounded-full bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form id="form-presensi" onsubmit="submitPresensiAction(event)" class="space-y-3.5 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Pilih Sesi Presensi</label>
+                    <select id="presensi-sesi" onchange="checkPjSpecialReasonVisibility()" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800">
+                        <!-- Opsi sesi disesuaikan otomatis berdasarkan kategori & tingkatan user -->
+                    </select>
+                </div>
+
+                <!-- Kolom Alasan Khusus PJ (Muncul otomatis jika PJ pilih sesi Pagi/Malam) -->
+                <div id="pj-reason-wrapper" class="hidden bg-amber-50 p-3 rounded-xl border border-amber-200">
+                    <label class="block font-bold text-amber-900 mb-1">Alasan Khusus PJ (Wajib diisi di luar sesi sore)</label>
+                    <input type="text" id="presensi-alasan-pj" placeholder="Contoh: Menguji santri ujian / Rapat malam"
+                        class="w-full p-2.5 bg-white border border-amber-300 rounded-lg text-slate-800">
+                </div>
+
+                <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div>
+                        <p class="font-bold text-slate-800">Menggabungkan Kelas (Gabung)?</p>
+                        <span class="text-[11px] text-slate-500">Tambahan Rp 20.000 jika menggabung halaqoh</span>
+                    </div>
+                    <input type="checkbox" id="presensi-is-gabung" class="w-5 h-5 accent-rose-600 rounded">
+                </div>
+
+                <div id="gps-info-box" class="bg-indigo-50 p-3.5 rounded-xl border border-indigo-100 flex items-center gap-3">
+                    <i data-lucide="navigation" class="w-5 h-5 text-indigo-600 shrink-0"></i>
+                    <div>
+                        <p id="gps-distance-text" class="font-bold text-indigo-950">Mendeteksi koordinat GPS...</p>
+                        <p id="gps-coord-text" class="text-[11px] text-indigo-700">Mohon izinkan akses lokasi browser</p>
+                    </div>
+                </div>
+
+                <button type="submit" id="btn-confirm-presensi" class="w-full btn-pill-crimson text-white font-extrabold py-3.5 text-xs">
+                    Kirim Presensi Sekarang
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 2: FORM PERIZINAN & PENUNJUKAN BADAL (WAJIB)
+    ======================================================================= -->
+    <div id="modal-izin" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">Form Perizinan & Badal</h3>
+                <button onclick="closeModal('modal-izin')" class="p-1.5 rounded-full bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form id="form-izin" onsubmit="submitIzinAction(event)" class="space-y-3.5 text-xs">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Sesi Izin</label>
+                        <select id="izin-sesi" required class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                            <option value="A">Sesi A (Sore Ikhwan)</option>
+                            <option value="B">Sesi B (Sore Akhwat)</option>
+                            <option value="C">Sesi C (Pagi Ikhwan)</option>
+                            <option value="D">Sesi D (Pagi Akhwat)</option>
+                            <option value="E">Sesi E (Malam Ikhwan)</option>
+                            <option value="F">Sesi F (Malam Akhwat)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Jenis Keterangan</label>
+                        <select id="izin-jenis" required class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                            <option value="Izin">Izin</option>
+                            <option value="Sakit">Sakit</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Alasan Izin / Sakit</label>
+                    <input type="text" id="izin-alasan" required placeholder="Jelaskan alasan berhalangan hadir..."
+                        class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                </div>
+
+                <div class="bg-amber-50 p-3.5 rounded-2xl border border-amber-200 space-y-2.5">
+                    <p class="font-extrabold text-amber-900 flex items-center gap-1.5">
+                        <i data-lucide="user-check" class="w-4 h-4"></i>
+                        <span>Wajib Data Badal / Guru Pengganti</span>
+                    </p>
+                    <div>
+                        <label class="block font-bold text-amber-900 mb-1">Pilih Nama Guru Pengganti</label>
+                        <select id="izin-badal-user" required class="w-full p-2.5 bg-white border border-amber-300 rounded-xl font-bold text-slate-800">
+                            <!-- Diisi daftar guru aktif -->
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-amber-900 mb-1">Keterangan Badal</label>
+                        <input type="text" id="izin-badal-ket" required placeholder="Contoh: Membadali Halaqoh 4A"
+                            class="w-full p-2.5 bg-white border border-amber-300 rounded-xl">
+                    </div>
+                    <p class="text-[11px] text-amber-800">*Guru pengganti otomatis mendapatkan +1x catatan kehadiran.</p>
+                </div>
+
+                <button type="submit" class="w-full btn-pill-crimson text-white font-extrabold py-3.5 text-xs">
+                    Kirim Perizinan & Tetapkan Badal
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 3: INPUT TUNJANGAN / POTONGAN & ACC INVOICE (KHUSUS PJ ADMIN)
+    ======================================================================= -->
+    <div id="modal-admin-acc" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">Edit Tunjangan & ACC Invoice</h3>
+                <button onclick="closeModal('modal-admin-acc')" class="p-1.5 rounded-full bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="form-admin-acc" onsubmit="saveAdminRecapAcc(event)" class="space-y-3 text-xs">
+                <input type="hidden" id="acc-recap-id">
+                <div class="bg-slate-50 p-3 rounded-xl">
+                    <p id="acc-guru-name" class="font-extrabold text-slate-900 text-sm">Nama Guru</p>
+                    <p id="acc-guru-summary" class="text-slate-500 mt-0.5">Ringkasan kehadiran</p>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Tunjangan / Tambahan (Rp)</label>
+                        <input type="number" id="acc-tunjangan" value="0" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Potongan / Denda (Rp)</label>
+                        <input type="number" id="acc-potongan" value="0" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Keterangan Tambahan / Potongan</label>
+                    <textarea id="acc-keterangan" rows="2" placeholder="Contoh: Tunjangan PJ Qur'an = 500.000, Mentor Tahfizh 4x30: 120.000"
+                        class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"></textarea>
+                </div>
+                <div class="flex items-center justify-between bg-emerald-50 p-3 rounded-xl border border-emerald-200">
+                    <span class="font-extrabold text-emerald-900">Izinkan Guru Download Invoice (ACC)?</span>
+                    <input type="checkbox" id="acc-is-approved" class="w-5 h-5 accent-emerald-600">
+                </div>
+                <button type="submit" class="w-full btn-pill-crimson text-white font-extrabold py-3.5 text-xs">
+                    Simpan & Terapkan ACC
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 4: TAMBAH / EDIT MASTER GURU & HALAQOH (KHUSUS PJ ADMIN)
+    ======================================================================= -->
+    <div id="modal-edit-guru" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+                <h3 id="modal-guru-title" class="text-base font-extrabold text-slate-900">Edit Data Pengajar</h3>
+                <button onclick="closeModal('modal-edit-guru')" class="p-1.5 rounded-full bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="form-edit-guru" onsubmit="saveMasterGuru(event)" class="space-y-3 text-xs">
+                <input type="hidden" id="mg-id">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Kode Guru</label>
+                        <input type="text" id="mg-kode" required placeholder="GURU01" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Kategori</label>
+                        <select id="mg-kategori" onchange="autoAdjustDefaultSession()" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                            <option value="Ikhwan">Ikhwan</option>
+                            <option value="Akhwat">Akhwat</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Nama Lengkap</label>
+                    <input type="text" id="mg-nama" required class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Tingkatan</label>
+                        <select id="mg-tingkatan" onchange="autoAdjustDefaultSession()" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                            <option value="Guru">Guru Pengampu</option>
+                            <option value="PJ">PJ (Mutu/Admin/Qur'an)</option>
+                            <option value="Admin & Keuangan">Admin & Keuangan</option>
+                            <option value="Pengganti">Pengganti (Jadwal Sore)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Jabatan Detail</label>
+                        <input type="text" id="mg-jabatan" required placeholder="Pengajar / PJ Admin" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Halaqoh 1</label>
+                        <input type="text" id="mg-h1" placeholder="1A" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Halaqoh 2</label>
+                        <input type="text" id="mg-h2" placeholder="-" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Sesi Wajib</label>
+                        <select id="mg-sesi" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                            <option value="A">A (Sore Ikhwan)</option>
+                            <option value="B">B (Sore Akhwat)</option>
+                            <option value="C">C (Pagi Ikhwan)</option>
+                            <option value="D">D (Pagi Akhwat)</option>
+                            <option value="E">E (Malam Ikhwan)</option>
+                            <option value="F">F (Malam Akhwat)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                    <span class="font-bold text-slate-700">Halaqoh Malam Online (Bebas Radius)?</span>
+                    <input type="checkbox" id="mg-online" class="w-4 h-4 accent-rose-600">
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Nominal Mukafaah / Hari</label>
+                        <input type="number" id="mg-nominal" value="50000" required class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">No. Rekening</label>
+                        <input type="text" id="mg-rek" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Atas Nama Rekening</label>
+                    <input type="text" id="mg-an" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                </div>
+                <button type="submit" class="w-full btn-pill-crimson text-white font-extrabold py-3 text-xs">
+                    Simpan Data Guru
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 5: PUSAT NOTIFIKASI REAL-TIME PJ ADMIN
+    ======================================================================= -->
+    <div id="modal-notif" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl max-h-[85vh] flex flex-col">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">Notifikasi Telat, Izin & Alpa</h3>
+                <button onclick="closeModal('modal-notif')" class="p-1.5 rounded-full bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div id="admin-notif-list" class="flex-1 overflow-y-auto space-y-2.5 text-xs">
+                <!-- List notifikasi -->
+            </div>
+            <button onclick="markAllNotificationsRead()" class="w-full py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold">
+                Tandai Semua Sudah Dibaca
+            </button>
+        </div>
+    </div>
+
+    <!-- Script Utama Aplikasi -->
+    <script src="app.js"></script>
+</body>
+</html>
